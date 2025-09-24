@@ -1,0 +1,12 @@
+# ✅ fastapi_app/environment.yml
+name: faceenv
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - face_recognition
+  - numpy
+  - uvicorn
+  - fastapi
+  - psycopg2
+  - pip

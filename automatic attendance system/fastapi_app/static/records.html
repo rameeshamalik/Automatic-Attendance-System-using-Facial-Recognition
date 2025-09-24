@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendance Records | Face Attendance System</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+    
+    html, body {
+      height: 100%;
+      overflow-x: hidden;
+    }
+    
+    body {
+      background-color: #f0f2f5;
+      color: #333;
+      line-height: 1.6;
+    }
+    
+    #bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+    }
+    
+    .container {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    
+    .card {
+      --card-bg: #151a24;
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+      width: 100%;
+      max-width: 800px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      opacity: 0;
+      transform: translateY(20px);
+      animation: fadeIn 0.5s ease-out forwards;
+    }
+    
+    @keyframes fadeIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .card-header {
+      padding: 1.5rem;
+      text-align: center;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    }
+    
+    .card-title {
+      font-size: 1.75rem;
+      color: #2563eb;
+      margin-bottom: 0.5rem;
+    }
+    
+    .card-description {
+      color: #64748b;
+      font-size: 0.95rem;
+    }
+    
+    .card-content {
+      position: relative;
+      min-height: 200px;
+      padding: 1.5rem;
+    }
+    
+    .card-footer {
+      padding: 1.5rem;
+      display: flex;
+      justify-content: center;
+      border-top: 1px solid rgba(0, 0, 0, 0.1);
+    }
+    
+    .select-container {
+      position: relative;
+      max-width: 320px;
+      margin: 0 auto;
+    }
+    
+    .subject-selector {
+      z-index: 20;
+      margin-bottom: 1.5rem;
+    }
+    
+    .date-selector {
+      z-index: 10;
+      margin-top: 1rem;
+      opacity: 0.5;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    
+    .date-selector.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    
+    .select-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1rem;
+      background-color: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      width: 100%;
+      border-bottom-left-radius: 8px !important;
+      border-bottom-right-radius: 8px !important;
+    }
+    
+    .select-trigger:hover {
+      border-color: #cbd5e1;
+    }
+    
+    .select-content {
+      position: absolute;
+      width: 100%;
+      max-height: 0;
+      overflow: hidden;
+      background-color: white;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      transition: all 0.3s ease;
+      top: 100%;
+      z-index: 100;
+      border: 1px solid rgba(224, 224, 224, 0.8);
+      margin-top: 4px;
+      opacity: 0;
+      visibility: hidden;
+    }
+    
+    .select-content.open {
+      max-height: 300px;
+      opacity: 1;
+      visibility: visible;
+      border-color: rgba(224, 224, 224, 0.9);
+    }
+   
+    
+    .select-scroll-container {
+      max-height: inherit;
+      overflow-y: auto;
+    }
+    
+    .semester-group {
+      padding: 0.75rem 1rem;
+      background-color: #f8fafc;
+      font-weight: 600;
+      color: #334155;
+      position: -webkit-sticky;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    
+    .select-item {
+      padding: 0.75rem 1.5rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-bottom: 1px solid rgba(241, 245, 249, 0.7);
+      background-color: white;
+    }
+    
+    .select-item:hover {
+      background-color: #f8fafc;
+    }
+    
+    .select-item:last-child {
+      border-bottom: none;
+    }
+    
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+    
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+    
+    th, td {
+      padding: 0.75rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid #e2e8f0;
+      color: #bbb8b8;
+    }
+    
+    th {
+      background-color: #f8fafc;
+      font-weight: 600;
+      color: #334155;
+    }
+    
+    .table-caption {
+      margin-top: 1rem;
+      font-size: 0.875rem;
+      color: #64748b;
+      text-align: center;
+    }
+    
+    .btn {
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+    }
+    
+    .btn-outline {
+      background-color: transparent;
+      border-color: #e2e8f0;
+      color: #334155;
+    }
+    
+    .btn-outline:hover {
+      background-color: #f8fafc;
+      border-color: #cbd5e1;
+    }
+    
+    .empty-state {
+      text-align: center;
+      padding: 2rem;
+      color: #64748b;
+    }
+
+    .reeco-wrap {
+      position: fixed;
+      right: 0;
+      top: 70%;
+      transform: translate(100%, -50%);
+      z-index: 20;
+      pointer-events: none;
+      animation: slideInFromRight 0.8s ease-out forwards;
+    }
+    
+    @keyframes slideInFromRight {
+      0% { transform: translate(100%, -50%); opacity: 0; }
+      100% { transform: translate(-20px, -50%); opacity: 1; }
+    }
+    
+    .robot {
+      position: relative;
+      width: 10rem;
+      height: 12rem;
+      animation: floating 3s ease-in-out infinite;
+    }
+    
+    @keyframes floating {
+      0%, 100% { transform: translate(-20px, calc(-50% - 5px)); }
+      50% { transform: translate(-20px, calc(-50% + 5px)); }
+    }
+    
+    .scan-circle {
+      position: absolute;
+      width: 140px;
+      height: 140px;
+      border: 2px solid rgba(74, 163, 255, 0.4);
+      border-radius: 50%;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 0;
+      animation: scanPulse 2.5s infinite ease-out;
+    }
+    
+    .scan-circle:nth-child(2) { animation-delay: 0.8s; }
+    .scan-circle:nth-child(3) { animation-delay: 1.6s; }
+    
+    @keyframes scanPulse {
+      0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.8; }
+      100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+    }
+    
+    .antenna {
+      position: absolute;
+      width: 0.25rem;
+      height: 1.8rem;
+      left: 60%;
+      top: -0.2rem;
+      transform-origin: 50% 100%;
+      background: #4aa3ff;
+      animation: antennaSwing 3s infinite ease-in-out;
+      z-index: 10;
+      border-radius: 0.25rem;
+    }
+    
+    .bulb {
+      position: absolute;
+      width: 0.9rem;
+      height: 0.9rem;
+      border-radius: 50%;
+      background: #ff0080;
+      left: 50%;
+      top: -0.45rem;
+      transform: translateX(-50%);
+      box-shadow: 0 0 8px #2c6be0;
+      animation: bulbPulse 1.5s infinite alternate;
+    }
+    
+    @keyframes bulbPulse {
+      from { opacity: 0.7; box-shadow: 0 0 8px #2c6be0; }
+      to { opacity: 1; box-shadow: 0 0 12px #2c6be0; }
+    }
+    
+    @keyframes antennaSwing {
+      0%,100% { transform: translateX(-50%) rotate(0); }
+      25% { transform: translateX(-50%) rotate(8deg); }
+      75% { transform: translateX(-50%) rotate(-8deg); }
+    }
+    
+    .head {
+      position: absolute;
+      width: 6.5rem;
+      height: 6.5rem;
+      border-radius: 50%;
+      top: 30%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(135deg, #4aa3ff, #2c6be0);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+      overflow: hidden;
+      z-index: 5;
+    }
+    
+    .face {
+      position: absolute;
+      inset: 10%;
+      border-radius: 50%;
+      background: #eaf2ff;
+    }
+    
+    .eyes {
+      position: absolute;
+      width: 40%;
+      top: 35%;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      justify-content: space-between;
+      animation: eyesPulse 3s infinite alternate ease-in-out;
+    }
+    
+    .eye {
+      width: 0.9rem;
+      height: 1.3rem;
+      background: #073566;
+      border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+      position: relative;
+    }
+    
+    .spark {
+      position: absolute;
+      width: 0.3rem;
+      height: 0.3rem;
+      background: #fff;
+      border-radius: 50%;
+      top: 20%;
+      left: 20%;
+    }
+    
+    @keyframes eyesPulse {
+      to { transform: translateX(-50%) scale(1.05); }
+    }
+    
+    .mouth {
+      position: absolute;
+      width: 1.3rem;
+      height: 0.5rem;
+      background: #ff0080;
+      border-radius: 0 0 1rem 1rem;
+      left: 50%;
+      top: 75%;
+      transform: translate(-50%, -50%);
+      animation: kawaiiMouth 1s infinite alternate ease-in-out;
+    }
+    
+    @keyframes kawaiiMouth {
+      to { height: 0.7rem; border-radius: 0 0 1.3rem 1.3rem; }
+    }
+    
+    .body-upper, .body-lower {
+      position: absolute;
+      background: linear-gradient(135deg, #4aa3ff, #2c6be0);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      overflow: hidden;
+    }
+    
+    .body-upper::before,
+    .body-lower::before {
+      content: '';
+      position: absolute;
+      top: -0.2rem;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 70%;
+      height: 0.6rem;
+      background: white;
+      border-bottom-left-radius: 50% 100%;
+      border-bottom-right-radius: 50% 100%;
+    }
+    
+    .body-upper {
+      width: 3.5rem;
+      height: 1rem;
+      border-radius: 50%;
+      top: 65%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 4;
+    }
+    
+    .body-lower {
+      width: 2.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+      top: 73%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+    }
+    
+    .speech {
+      position: fixed;
+      background: #fff;
+      color: #333;
+      padding: 1rem 1.25rem;
+      border-radius: 1rem;
+      max-width: 100%;
+      box-shadow: 0 4px 12px rgba(0,0,0,.1);
+      font-size: clamp(.9rem,1.5vw,1rem);
+      line-height: 1.5;
+      margin-top: 1.5rem;
+      right: 1.3rem;
+      top: 100px;
+      transform: none;
+      animation: speechEnter .5s .8s ease-out both;
+      pointer-events: none;
+      z-index: 10;
+      white-space: nowrap;
+    }
+    
+    .speech::before {
+      content: '';
+      position: absolute;
+      right: 4.5rem;
+      bottom: 43px;
+      transform: translateY(-50%) rotate(45deg);
+      width: 0.8rem;
+      height: 0.8rem;
+      background: #fff;
+      box-shadow: -2px -2px 4px rgba(0,0,0,.05);
+    }
+  </style>
+</head>
+<body>
+  <div class="reeco-wrap">
+    <div class="robot">
+      <div class="scan-circle"></div>
+      <div class="scan-circle"></div>
+      <div class="scan-circle"></div>
+      <div class="antenna"><div class="bulb"></div></div>
+
+      <div class="head">
+        <div class="face">
+          <div class="eyes">
+            <div class="eye"><div class="spark"></div></div>
+            <div class="eye"><div class="spark"></div></div>
+          </div>
+          <div class="mouth"></div>
+        </div>
+      </div>
+
+      <div class="body-upper"></div>
+      <div class="body-lower"></div>
+    </div>
+
+    <div class="speech">
+      View your records!
+    </div>
+  </div>
+  
+  <canvas id="bg-canvas"></canvas>
+  
+  <div class="container">
+    <div class="card">
+      <div class="card-header">
+        <h1 class="card-title">Attendance Records</h1>
+        <p class="card-description">View attendance records by subject</p>
+      </div>
+      
+      <div class="card-content">
+        <div class="select-container subject-selector">
+          <div class="select-trigger" id="selectTrigger">
+            <span id="selectValue">Select a subject</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6"></path>
+            </svg>
+          </div>
+          <div class="select-content" id="selectContent">
+            <div class="select-scroll-container"></div>
+          </div>
+        </div>
+        
+        <div class="select-container date-selector">
+          <div class="select-trigger" id="dateTrigger">
+            <span id="dateValue">Today</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6"></path>
+            </svg>
+          </div>
+          <div class="select-content" id="dateContent">
+            <div class="select-scroll-container" id="dateScrollContainer"></div>
+          </div>
+        </div>
+        
+        <div id="tableSection" style="display: none;">
+          <div class="table-container">
+            <table>
+              <caption class="table-caption" id="tableCaption">Attendance records for <span id="selectedSubject"></span></caption>
+              <thead>
+                <tr>
+                  <th>Serial</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Name</th>
+                  <th>Roll Number</th>
+                </tr>
+              </thead>
+              <tbody id="recordsTableBody">
+                <!-- Records will be populated here by JavaScript -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+        
+        <div id="emptyState" class="empty-state">
+          Select a subject to view attendance records
+        </div>
+      </div>
+      
+      <div class="card-footer">
+        <button class="btn btn-outline" id="goBackBtn">Go Back</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Background animation
+    const bgCanvas = document.getElementById('bg-canvas');
+    const ctx = bgCanvas.getContext('2d');
+    
+    function resizeCanvas() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+    }
+    
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    class Particle {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.size = Math.random() * 3 + 1;
+        this.vx = Math.random() * 1 - 0.5;
+        this.vy = Math.random() * 1 - 0.5;
+        this.color = `rgba(${Math.floor(Math.random() * 50)}, 
+                     ${Math.floor(Math.random() * 100 + 50)}, 
+                     ${Math.floor(Math.random() * 150 + 100)}, 0.7)`;
+      }
+      
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        
+        if (this.x < 0 || this.x > bgCanvas.width) this.vx *= -1;
+        if (this.y < 0 || this.y > bgCanvas.height) this.vy *= -1;
+      }
+      
+      draw() {
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    
+    const particles = [];
+    const PARTICLE_COUNT = Math.floor(window.innerWidth * window.innerHeight / 5000);
+    
+    function initParticles() {
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        particles.push(new Particle(
+          Math.random() * bgCanvas.width,
+          Math.random() * bgCanvas.height
+        ));
+      }
+    }
+    initParticles();
+    
+    function drawConnections() {
+      const maxDistance = 150;
+      for (let i = 0; i < particles.length; i++) {
+        for (let j = i; j < particles.length; j++) {
+          const dx = particles[i].x - particles[j].x;
+          const dy = particles[i].y - particles[j].y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          
+          if (distance < maxDistance) {
+            const opacity = 1 - distance / maxDistance;
+            ctx.strokeStyle = `rgba(100, 150, 200, ${opacity})`;
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(particles[i].x, particles[i].y);
+            ctx.lineTo(particles[j].x, particles[j].y);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    
+    function animate() {
+      const gradient = ctx.createLinearGradient(0, 0, bgCanvas.width, bgCanvas.height);
+      gradient.addColorStop(0, '#0A1128');
+      gradient.addColorStop(1, '#1F2833');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+      
+      particles.forEach(p => {
+        p.update();
+        p.draw();
+      });
+      
+      drawConnections();
+      requestAnimationFrame(animate);
+    }
+    animate();
+
+    // Main application logic
+    document.addEventListener('DOMContentLoaded', function() {
+      const selectTrigger = document.getElementById('selectTrigger');
+      const selectContent = document.getElementById('selectContent');
+      const scrollContainer = selectContent.querySelector('.select-scroll-container');
+      const selectValue = document.getElementById('selectValue');
+      
+      const dateTrigger = document.getElementById('dateTrigger');
+      const dateContent = document.getElementById('dateContent');
+      const dateScrollContainer = document.getElementById('dateScrollContainer');
+      const dateValue = document.getElementById('dateValue');
+      
+      const tableSection = document.getElementById('tableSection');
+      const emptyState = document.getElementById('emptyState');
+      const selectedSubjectSpan = document.getElementById('selectedSubject');
+      const recordsTableBody = document.getElementById('recordsTableBody');
+      const goBackBtn = document.getElementById('goBackBtn');
+
+      let currentSubject = null;
+      let currentDate = "today";
+      let activeDropdown = null;
+
+      function closeAllDropdowns() {
+        selectContent.classList.remove('open');
+        dateContent.classList.remove('open');
+        activeDropdown = null;
+      }
+
+      function toggleDropdown(dropdown, trigger) {
+        if (activeDropdown === dropdown) {
+          dropdown.classList.remove('open');
+          activeDropdown = null;
+        } else {
+          closeAllDropdowns();
+          dropdown.classList.add('open');
+          activeDropdown = dropdown;
+          adjustDropdownHeight(dropdown, trigger);
+        }
+      }
+
+      function adjustDropdownHeight(dropdown, trigger) {
+        const contentRect = document.querySelector('.card-content').getBoundingClientRect();
+        const triggerRect = trigger.getBoundingClientRect();
+        const spaceBelow = contentRect.bottom - triggerRect.bottom - 15;
+        const maxHeight = Math.min(Math.max(spaceBelow, 150), 300);
+        dropdown.style.maxHeight = maxHeight + 'px';
+        
+        const spaceAbove = triggerRect.top - contentRect.top;
+        if (spaceBelow < 150 && spaceAbove > spaceBelow) {
+          dropdown.classList.add('flip-up');
+        } else {
+          dropdown.classList.remove('flip-up');
+        }
+      }
+
+      function enableDateDropdown(enable) {
+        dateTrigger.parentElement.classList.toggle('active', enable);
+        if (!enable) closeAllDropdowns();
+      }
+
+      // Fetch subjects with proper closing and styling
+      fetch("http://127.0.0.1:8000/subjects")
+        .then(res => {
+          if (!res.ok) {
+            throw new Error('Network response was not ok');
+          }
+          return res.json();
+        })
+        .then(data => {
+          console.log('API Response:', data);
+          scrollContainer.innerHTML = '';
+          
+          for (const [semester, subjectsList] of Object.entries(data)) {
+            const semesterHeader = document.createElement('div');
+            semesterHeader.className = 'semester-group';
+            semesterHeader.textContent = `Semester ${semester}`;
+            scrollContainer.appendChild(semesterHeader);
+
+            subjectsList.forEach(subject => {
+              const item = document.createElement('div');
+              item.className = 'select-item';
+              item.textContent = subject;
+              item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                selectValue.textContent = subject;
+                handleSubjectChange(subject);
+                setTimeout(() => {
+                  selectContent.classList.remove('open');
+                  activeDropdown = null;
+                }, 100);
+              });
+              scrollContainer.appendChild(item);
+            });
+          }
+        })
+        .catch(error => {
+          console.error('Error loading subjects:', error);
+          scrollContainer.innerHTML = '<div class="select-item">Error loading subjects</div>';
+        });
+
+      function populateDateDropdown(subject) {
+        dateScrollContainer.innerHTML = '';
+        dateValue.textContent = 'Loading...';
+        
+        fetch(`/attendance-dates?subject=${encodeURIComponent(subject)}`)
+          .then(res => res.json())
+          .then(dates => {
+            enableDateDropdown(true);
+            
+            dates.forEach(date => {
+              const item = document.createElement('div');
+              item.className = 'select-item';
+              item.textContent = date.display;
+              item.dataset.value = date.value;
+              item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dateValue.textContent = date.display;
+                closeAllDropdowns();
+                currentDate = date.value;
+                loadRecords(currentSubject, currentDate);
+              });
+              dateScrollContainer.appendChild(item);
+            });
+            
+            dateValue.textContent = 'Today';
+            currentDate = "today";
+            loadRecords(subject, currentDate);
+          })
+          .catch(() => {
+            dateValue.textContent = 'Error loading dates';
+          });
+      }
+
+      function handleSubjectChange(subject) {
+        currentSubject = subject;
+        closeAllDropdowns();
+        populateDateDropdown(subject);
+      }
+
+      function loadRecords(subject, date) {
+        if (!subject) return;
+        
+        selectedSubjectSpan.textContent = subject;
+        recordsTableBody.innerHTML = '';
+
+        const url = date === "all" 
+          ? `/attendance-records?subject=${encodeURIComponent(subject)}`
+          : `/attendance-records?subject=${encodeURIComponent(subject)}&date=${encodeURIComponent(date)}`;
+
+        fetch(url)
+          .then(res => res.json())
+          .then(records => {
+            if (records && records.length > 0) {
+              tableSection.style.display = 'block';
+              emptyState.style.display = 'none';
+              records.forEach((record, index) => {
+                const dateTime = new Date(record.timestamp);
+                const dateStr = dateTime.toLocaleDateString();
+                const timeStr = dateTime.toLocaleTimeString();
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                  <td>${index + 1}</td>
+                  <td>${dateStr}</td>
+                  <td>${timeStr}</td>
+                  <td>${record.student_name || 'N/A'}</td>
+                  <td>${record.roll_number || 'N/A'}</td>
+                `;
+                recordsTableBody.appendChild(row);
+              });
+            } else {
+              tableSection.style.display = 'none';
+              emptyState.style.display = 'block';
+              emptyState.textContent = date === "today" 
+                ? 'No records found for today' 
+                : date === "all"
+                  ? 'No records found for this subject'
+                  : 'No records found for selected date';
+            }
+          })
+          .catch(() => {
+            tableSection.style.display = 'none';
+            emptyState.style.display = 'block';
+            emptyState.textContent = 'Failed to fetch records. Please try again later.';
+          });
+      }
+
+      selectTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleDropdown(selectContent, selectTrigger);
+      });
+
+      dateTrigger.addEventListener('click', (e) => {
+        if (!currentSubject) return;
+        e.stopPropagation();
+        toggleDropdown(dateContent, dateTrigger);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!selectTrigger.contains(e.target) && !selectContent.contains(e.target) &&
+            !dateTrigger.contains(e.target) && !dateContent.contains(e.target)) {
+          closeAllDropdowns();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (activeDropdown) {
+          const trigger = activeDropdown === selectContent ? selectTrigger : dateTrigger;
+          adjustDropdownHeight(activeDropdown, trigger);
+        }
+      });
+
+      goBackBtn.addEventListener('click', () => {
+        window.location.href = 'index.html';
+      });
+    });
+  </script>
+</body>
+</html>

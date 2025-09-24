@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/x-icon" href="/static/assets/favicon.ico">
+  <title>Mark Attendance | Face Attendance System</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- ===== THEME VARIABLES ===== -->
+  <style>
+    :root {
+      --text: #e8e8e8;
+      --card-bg: #151a24;
+      --border: #2a3244;
+      --muted: #8b94aa;
+      --blue: #4f9cf9;
+      --blue-dark: #3574d6;
+      --error: #ff6b6b;
+      --primary: var(--blue);
+    }
+  </style>
+
+  <!-- ===== GLOBAL, CARD, CAMERA & TOAST STYLES ===== -->
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    body{background:#0c111d;color:var(--text);display:flex;justify-content:center;align-items:center;
+      min-height:90vh;padding:2rem}
+
+    /* particle canvas */
+    #bg-canvas{position:fixed;inset:0;z-index:-10}
+
+    /* toast */
+    #toast{position:fixed;top:1rem;right:1rem;display:flex;flex-direction:column;gap:.5rem;z-index:30}
+    .toast{background:var(--card-bg);border:1px solid var(--border);padding:.8rem 1.2rem;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.4);min-width:14rem;animation:slideIn .35s ease-out}
+    .toast h4{font-size:.95rem;font-weight:600;margin-bottom:.15rem}
+    .toast p{font-size:.8rem;color:var(--muted)}
+    .toast-destructive{border-color:var(--error);color:var(--error)}
+    @keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+
+    /* card */
+    .card{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;
+        width:min(100%,28rem);box-shadow:0 6px 24px rgba(0,0,0,.35);overflow:hidden;position:relative;}
+    .card-header{padding:1.75rem 2rem;border-bottom:1px solid var(--border)}
+    .card-title{font-size:1.4rem;font-weight:600;margin-bottom:.25rem}
+    .card-desc{font-size:.9rem;color:var(--muted)}
+    .card-body{padding:2rem}
+    .card-footer{padding:1.25rem 2rem;border-top:1px solid var(--border);display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap}
+
+    /* form elements */
+    .form-group{margin-bottom:1.5rem}
+    .form-label{display:block;margin-bottom:.5rem;font-size:.9rem;font-weight:500}
+    .form-select,.form-input{width:100%;padding:.7rem 1rem;border-radius:8px;border:1px solid 
+        var(--border);background:rgba(255,255,255,.05);color:var(--text);font-size:.95rem}
+    .form-select:focus,.form-input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px rgba(79,156,249,.2)}
+    .form-select{appearance:none;
+        background-image:url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");background-repeat:no-repeat;background-position:right .75rem center;background-size:1rem}
+    .form-select option{
+  background:var(--card-bg);   /* same dark tone as your card */
+  color:var(--text);           /* light text */
+}
+        .checkbox-group{margin-top:.5rem}
+    .checkbox-item{display:flex;align-items:center;margin-bottom:.5rem}
+    .checkbox-item input{margin-right:.5rem}
+
+    /* buttons */
+    .btn{cursor:pointer;border:none;border-radius:9999px;padding:.7rem 1.7rem;font-weight:600;font-size:.9rem;transition:.25s;display:inline-flex;align-items:center;justify-content:center}
+    .btn-primary{background:linear-gradient(#29547c,#2c6be0);color:#fff}
+    .btn-primary:hover{filter:brightness(1.1)}
+    .btn-outline{border:1px solid var(--border);background:transparent;color:var(--text)}
+    .btn-secondary{background:var(--muted);color:#000}
+    .btn[disabled]{opacity:.55;pointer-events:none}
+
+    /* camera */
+    .camera{position:relative;border-radius:10px;overflow:hidden;margin-top:1rem}
+    .camera video{width:100%;border-radius:10px}
+    .counter{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3.5rem;font-weight:700;background:rgba(0,0,0,.45);color:#fff}
+    .spinner{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+    .spinner::after{content:"";width:3rem;height:3rem;border:.35rem solid var(--blue);border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* face detection states */
+    .face-detected{box-shadow:0 0 0 3px rgba(16,185,129,.5)}
+    .face-not-detected{box-shadow:0 0 0 3px rgba(239,68,68,.5)}
+    .camera-pulse{animation:pulse 1s infinite}
+    @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.7)}70%{box-shadow:0 0 0 10px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
+
+    /* processing box */
+    .processing-box{display:none;margin-top:1rem;background:var(--border);padding:1rem;border-radius:8px;text-align:center}
+    .processing-box .spinner{position:static;width:2rem;height:2rem;margin:0 auto .75rem auto}
+
+    /* Reeco Character Styles */
+.reeco-wrap {
+  position: fixed;
+  bottom: -5rem;
+  left: 20px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.robot {
+  position: relative;
+  margin-left: 40px;
+  width: 8rem;
+  height: 10rem;
+  animation: 
+    robotEnterFromBottom 0.5s ease-out forwards,
+    floating 3s ease-in-out 0.5s infinite;
+  transform-origin: center 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+@keyframes robotEnterFromBottom {
+  0% { 
+    opacity: 0; 
+    transform: translateY(50px); 
+  }
+  100% { 
+    opacity: 1; 
+    transform: translateY(0); 
+  }
+}
+@keyframes floating {
+      0%, 100% { 
+        transform: translateY(0px); 
+      }
+      50% { 
+        transform: translateY(-15px); 
+      }
+    }
+
+/* Rest of the robot styles (same as index.html) */
+
+    .scan-circle {
+      position: absolute;
+      width: 140px;
+      height: 140px;
+      border: 2px solid rgba(74, 163, 255, 0.4);
+      border-radius: 50%;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 0;
+      animation: scanPulse 2.5s infinite ease-out;
+    }
+    .scan-circle:nth-child(2) { animation-delay: 0.8s; }
+    .scan-circle:nth-child(3) { animation-delay: 1.6s; }
+    @keyframes scanPulse {
+      0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.8; }
+      100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+    }
+
+    .antenna {
+      position: absolute;
+      width: 0.25rem;
+      height: 1.8rem;
+      left: 50%;
+      transform-origin: 50% 100%;
+      background: #4aa3ff;
+      animation: antennaSwing 3s infinite ease-in-out;
+      z-index: 10;
+      border-radius: 0.25rem;
+      top: -0.4rem; /* Changed to 0 since we're positioning relative to head */
+  transform: translateX(-50%) translateY(-100%);
+    }
+    .bulb {
+      position: absolute;
+      width: 0.9rem;
+      height: 0.9rem;
+      border-radius: 50%;
+      background: #ff0080;
+      left: 50%;
+      top: -0.9rem;
+      transform: translateX(-50%);
+      box-shadow: 0 0 8px #2c6be0;
+      animation: bulbPulse 1.5s infinite alternate;
+    }
+    @keyframes bulbPulse {
+      from { opacity: 0.7; box-shadow: 0 0 8px #2c6be0; }
+      to { opacity: 1; box-shadow: 0 0 12px #2c6be0; }
+    }
+    @keyframes antennaSwing {
+      0%,100% { transform: translateX(-50%) rotate(0); }
+      25% { transform: translateX(-50%) rotate(8deg); }
+      75% { transform: translateX(-50%) rotate(-8deg); }
+    }
+
+    .head {
+      position: relative;
+      width: 6.5rem;
+      height: 6.5rem;
+      border-radius: 50%;
+      margin-top: 1rem;
+      background: linear-gradient(135deg, #4aa3ff, #2c6be0);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+      overflow: hidden;
+      z-index: 5;
+    }
+    .face {
+      position: absolute;
+      inset: 10%;
+      border-radius: 50%;
+      background: #eaf2ff;
+    }
+
+    .eyes {
+      position: absolute;
+      width: 40%;
+      top: 35%;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      justify-content: space-between;
+      animation: eyesPulse 3s infinite alternate ease-in-out;
+    }
+    .eye {
+      width: 0.9rem;
+      height: 1.3rem;
+      background: #073566;
+      border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+      position: relative;
+    }
+    .spark {
+      position: absolute;
+      width: 0.3rem;
+      height: 0.3rem;
+      background: #fff;
+      border-radius: 50%;
+      top: 20%;
+      left: 20%;
+    }
+    @keyframes eyesPulse {
+      to { transform: translateX(-50%) scale(1.05); }
+    }
+    .mouth {
+      position: absolute;
+      width: 1.3rem;
+      height: 0.5rem;
+      background: #ff0080;
+      border-radius: 0 0 1rem 1rem;
+      left: 50%;
+      top: 75%;
+      transform: translate(-50%, -50%);
+      animation: kawaiiMouth 1s infinite alternate ease-in-out;
+    }
+    @keyframes kawaiiMouth {
+      to { height: 0.7rem; border-radius: 0 0 1.3rem 1.3rem; }
+    }
+
+    .body-upper, .body-lower {
+  position: absolute;
+  background: linear-gradient(135deg, #4aa3ff, #2c6be0);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  overflow: hidden;
+}
+
+.body-upper::before,
+.body-lower::before {
+  content: '';
+  position: absolute;
+  top: -0.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 70%;
+  height: 0.6rem;
+  background: white; /* Match background to create a "cut" */
+  border-bottom-left-radius: 50% 100%;
+  border-bottom-right-radius: 50% 100%;
+}
+
+.body-upper {
+  width: 3.5rem;
+  height: 1rem;
+  border-radius: 50%;
+  top: 83%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+}
+
+.body-lower {
+  width: 2.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  top: 94%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+
+    .speech {
+      position: relative;
+      background: #fff;
+      color: #333;
+      padding: 1rem 1.25rem;
+      border-radius: 1rem;
+      max-width: 12rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,.1);
+      font-size: clamp(.9rem,1.5vw,1rem);
+      line-height: 1.5;
+      margin-top: 1.5rem;
+      animation: speechEnter .5s .3s ease-out both;
+      pointer-events: none;
+      z-index: 10;
+      right: -13rem; /* Position to the right of the robot */
+  top: -15rem;
+    }
+    .speech::before {
+      content: '';
+      position: absolute;
+      width: 0.8rem;
+      height: 0.8rem;
+      background: #fff;
+      box-shadow: -2px -2px 4px rgba(0,0,0,.05);
+      left: -0.4rem; /* Changed from left:50% to position on left side */
+  top: 3.5rem; /* Position below top of bubble */
+  transform: rotate(45deg);
+    }
+    @keyframes speechEnter {
+      0% { opacity: 0; transform: translateY(20px); }
+      100% { opacity: 1; transform: none; }
+    }
+    /* Add this with your other styles */
+.verifying {
+    animation: pulse 1.5s infinite;
+}
+/* Make sure you have the pulse animation defined */
+@keyframes pulse {
+    0% { opacity: 0.8; transform: scale(0.95); }
+    50% { opacity: 1; transform: scale(1.05); }
+    100% { opacity: 0.8; transform: scale(0.95); }
+}
+.card-footer {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+  </style>
+</head>
+<body>
+
+  <div class="reeco-wrap fade-up">
+  <div class="robot">
+    <div class="scan-circle"></div>
+    <div class="scan-circle"></div>
+    <div class="scan-circle"></div>
+    <div class="antenna"><div class="bulb"></div></div>
+
+    <div class="head">
+      <div class="face">
+        <div class="eyes">
+          <div class="eye"><div class="spark"></div></div>
+          <div class="eye"><div class="spark"></div></div>
+        </div>
+        <div class="mouth"></div>
+      </div>
+    </div>
+
+    <div class="body-upper"></div>
+    <div class="body-lower"></div>
+  </div>
+
+  <div class="speech">
+    Mark your attendance! Select your subject and look at the camera.
+  </div>
+</div>
+  <!-- background -->
+  <canvas id="bg-canvas"></canvas>
+  <!-- toast -->
+  <div id="toast"></div>
+  <!-- main card container -->
+  <div class="card" id="attendance-card"></div>
+
+  <!-- ===== TOAST / STORAGE HELPERS ===== -->
+  <script>
+    /* === tiny toast helper === */
+    function showToast({title,description="",variant="default"}){
+      const div=document.createElement("div");
+      div.className=`toast ${variant==='destructive'?'toast-destructive':''}`;
+      div.innerHTML=`<h4>${title}</h4><p>${description}</p>`;
+      document.getElementById("toast").appendChild(div);
+      setTimeout(()=>div.remove(),4000);
+    }
+
+    /* === localStorage helpers === */
+    const ATT_KEY="fas-attendance";
+    function getCurrentUser(){return JSON.parse(localStorage.getItem("fas-current-user")||"null");}
+    function getAttendanceRecords(){return JSON.parse(localStorage.getItem(ATT_KEY)||"[]");}
+    function saveAttendanceRecord(rec){const list=getAttendanceRecords();list.push(rec);localStorage.setItem(ATT_KEY,JSON.stringify(list));}
+    function checkIfAlreadyMarkedToday(userId, subject){const today=(new Date()).toISOString().split('T')[0];return getAttendanceRecords().some(r=>r.userId===userId && r.subject===subject && r.timestamp.startsWith(today));}
+
+    /* === Subjects by semester === */
+    const SUBJECTS_BY_SEMESTER = {
+      1: ["Programming Fundamentals", "Discrete Mathematics", "Computer Hardware", "English Composition"],
+      2: ["Data Structures", "Algorithms", "Digital Logic Design", "Communication Skills"],
+      3: ["Operating Systems", "Database Systems", "Computer Networks", "Software Engineering"],
+      4: ["Artificial Intelligence", "Machine Learning", "Cyber Security", "Web Development"],
+      5: ["Advanced Algorithms", "Cloud Computing", "Data Analytics", "Mobile Development"],
+      6: ["Distributed Systems", "Big Data", "IoT", "Compiler Design"],
+      7: ["Deep Learning", "Blockchain", "Computer Vision", "Project Management"],
+      8: ["Capstone Project", "Advanced Cyber Security", "Quantum Computing", "Ethical Hacking"]
+    };
+
+    const card=document.getElementById('attendance-card');
+    const uid=crypto.randomUUID;
+
+    /* === page flow === */
+renderSemesterSelection(); // Always render the form
+
+    /* === renderers === */
+    function renderSemesterSelection() {
+      card.innerHTML=`
+        <div class="card-header">
+          <h2 class="card-title">Mark Attendance</h2>
+          <p class="card-desc">Select your semester to mark attendance</p>
+        </div>
+        <div class="card-body">
+          <div class="form-group">
+            <label for="semester-select" class="form-label">Select Semester</label>
+            <select id="semester-select" class="form-select">
+              <option value="">-- Select Semester --</option>
+              ${Object.keys(SUBJECTS_BY_SEMESTER).map(sem => `
+                <option value="${sem}">Semester ${sem}</option>
+              `).join('')}
+            </select>
+          </div>
+          <div id="subject-selection" style="display:none;">
+            <div class="form-group">
+              <label class="form-label">Select Subjects</label>
+              <div id="subject-checkboxes" class="checkbox-group"></div>
+            </div>
+            <button class="btn btn-primary" id="proceed-btn" disabled>Proceed to Face Verification</button>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-outline" id="cancel-btn">Cancel</button>
+          <button class="btn btn-outline" id="view-records-btn" onclick="window.location.href='records.html'">View Attendance Records</button>
+        </div>
+      `
+      // Inside renderSemesterSelection():
+document.getElementById('proceed-btn').addEventListener('click', function() {
+    const selectedSubjects = Array.from(document.querySelectorAll('input[name="subjects"]:checked')).map(cb => cb.value);
+    const semester = document.getElementById('semester-select').value;
+    
+    if (selectedSubjects.length === 0) {
+        showToast({
+            title: 'No Subject Selected',
+            description: 'Please select at least one subject',
+            variant: 'destructive'
+        });
+        return;
+    }
+
+    // Immediately open camera for face verification
+    renderFaceVerification(selectedSubjects[0], semester);
+});;
+
+      function renderFaceVerification(subject, semester) {
+    card.innerHTML = `
+        <div class="card-header">
+            <h2 class="card-title">Face Verification</h2>
+            <p class="card-desc">Please look at the camera to verify your identity</p>
+        </div>
+        <div class="card-body">
+            <div class="camera">
+                <video id="cam-video" autoplay playsinline></video>
+                <canvas id="cam-canvas" style="display:none"></canvas>
+                <div class="spinner" id="cam-loading"></div>
+                <div class="counter" id="cam-counter" style="display:none">3</div>
+            </div>
+            <div id="processing-box" class="processing-box">
+                <div class="spinner"></div>
+                <span>Verifying your identity...</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:.75rem;margin-top:1rem;flex-wrap:wrap;">
+                <button class="btn btn-outline" id="cancel-btn">Cancel</button>
+            </div>
+            <div class="card-desc" id="face-status" style="margin-top:.75rem;text-align:center;">Initializing camera...</div>
+        </div>
+    `;
+
+    const video = document.getElementById('cam-video');
+    const canvas = document.getElementById('cam-canvas');
+    const loading = document.getElementById('cam-loading');
+    const counter = document.getElementById('cam-counter');
+    const faceStatus = document.getElementById('face-status');
+    const processingBox = document.getElementById('processing-box');
+
+    let mediaStream = null;
+    let cameraActive = false;
+
+    // Start camera
+(async () => {
+    try {
+        const ms = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+        });
+        mediaStream = ms;
+        video.srcObject = ms;
+        cameraActive = true;
+        loading.style.display = 'none';
+        faceStatus.textContent = 'Position your face in the frame for verification';
+        
+        // Initialize timeout (30 seconds)
+        const verificationTimeout = setTimeout(() => {
+            showToast({
+                title: "Verification Timeout",
+                description: "Please try again with better lighting",
+                variant: "destructive"
+            });
+            stopCamera();
+            renderSemesterSelection();
+        }, 30000);
+
+        // Modified stopCamera to clear timeout
+        function stopCamera() {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+            clearTimeout(verificationTimeout);
+        }
+
+        // Start face detection
+        startFaceDetection();
+
+    } catch (err) {
+        console.error(err);
+        showToast({
+            title: 'Camera Error',
+            description: 'Could not access your camera',
+            variant: 'destructive'
+        });
+        loading.style.display = 'none';
+        faceStatus.textContent = 'Camera access denied';
+    }
+})();
+
+async function startFaceDetection() {
+    const detectionInterval = setInterval(async () => {
+        if (!cameraActive) return;
+
+        // Capture current frame
+        const ctx = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        try {
+            // Convert to Blob
+            const blob = await new Promise(resolve =>
+                canvas.toBlob(resolve, 'image/jpeg', 0.7)
+            );
+
+            const formData = new FormData();
+            formData.append('image', blob, 'frame.jpg');  // ✅ Use correct field name
+
+            // ✅ Actually send the request to backend
+            const response = await fetch('/check-face-detection', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (result.face_detected) {
+                video.classList.add('face-detected');
+                video.classList.remove('face-not-detected');
+                faceStatus.textContent = 'Face detected. Verifying...';
+                clearInterval(detectionInterval);
+                captureAndVerify(); // Call the verification function
+            } else {
+                video.classList.remove('face-detected');
+                video.classList.add('face-not-detected');
+                faceStatus.textContent = 'No face detected. Please position your face in the frame.';
+            }
+
+        } catch (error) {
+            console.error('Detection error:', error);
+            video.classList.remove('face-detected');
+            video.classList.add('face-not-detected');
+            faceStatus.textContent = 'Detection error. Please try again.';
+        }
+    }, 1000); // Check every second
+}
+
+    async function captureAndVerify() {
+    // Capture image
+    const ctx = canvas.getContext('2d');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    
+    // Show processing
+    processingBox.style.display = 'block';
+    faceStatus.textContent = 'Verifying your identity...';
+
+    try {
+        // Convert canvas to Blob with better quality
+        const blob = await new Promise(resolve => 
+            canvas.toBlob(resolve, 'image/jpeg', 0.8)
+        );
+
+        const formData = new FormData();
+        formData.append('subject', subject);
+        formData.append('image', blob, 'attendance.jpg');
+
+        // Send to backend
+        const response = await fetch('/mark-attendance/', {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+        
+        if (response.ok) {
+            // Success case - show student details
+            showToast({
+                title: 'Attendance Successful!',
+                description: `Recognized: ${data.student_name} (${data.roll_number})`
+            });
+            
+            // Save to local storage
+            const rec = {
+                id: crypto.randomUUID(),
+                subject: subject,
+                semester: semester,
+                student_name: data.student_name,
+                roll_number: data.roll_number,
+                timestamp: new Date().toISOString()
+            };
+            saveAttendanceRecord(rec);
+            
+            stopCamera();
+            renderSemesterSelection();
+        } else {
+            throw new Error(data.detail || 'Verification failed');
+        }
+    } catch (error) {
+        console.error('Verification error:', error);
+        showToast({
+            title: 'Verification Failed',
+            description: error.message || 'Face not recognized',
+            variant: 'destructive'
+        });
+        processingBox.style.display = 'none';
+        faceStatus.textContent = 'Verification failed. Please try again.';
+    }
+}
+
+    function stopCamera() {
+        if (mediaStream) {
+            mediaStream.getTracks().forEach(track => track.stop());
+            mediaStream = null;
+        }
+    }
+
+    document.getElementById('cancel-btn').onclick = () => {
+        stopCamera();
+        renderSemesterSelection(); // Go back to subject selection
+    };
+
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'btn btn-outline';
+    resetBtn.textContent = 'Mark Another';
+    resetBtn.onclick = () => {
+        stopCamera();
+        renderSemesterSelection();
+    };
+    document.querySelector('.card-footer').appendChild(resetBtn);
+}
+
+      // Semester selection handler
+      document.getElementById('semester-select').addEventListener('change', function(e) {
+        const semester = e.target.value;
+        const subjectSelection = document.getElementById('subject-selection');
+        const subjectCheckboxes = document.getElementById('subject-checkboxes');
+        const proceedBtn = document.getElementById('proceed-btn');
+
+        if (semester) {
+          // Populate subjects for selected semester
+          subjectCheckboxes.innerHTML = SUBJECTS_BY_SEMESTER[semester].map(subject => `
+            <div class="checkbox-item">
+              <input type="checkbox" id="subject-${subject.replace(/\s+/g, '-').toLowerCase()}" name="subjects" value="${subject}">
+              <label for="subject-${subject.replace(/\s+/g, '-').toLowerCase()}">${subject}</label>
+            </div>
+          `).join('');
+
+          // Add event listeners to checkboxes
+          const checkboxes = document.querySelectorAll('input[name="subjects"]');
+          checkboxes.forEach(checkbox => {
+            checkbox.addEventListener('change', function() {
+              const checkedSubjects = Array.from(document.querySelectorAll('input[name="subjects"]:checked')).map(cb => cb.value);
+              proceedBtn.disabled = checkedSubjects.length === 0;
+            });
+          });
+
+          subjectSelection.style.display = 'block';
+        } else {
+          subjectSelection.style.display = 'none';
+          proceedBtn.disabled = true;
+        }
+      });
+
+      // Proceed button handler
+      document.getElementById('proceed-btn').addEventListener('click', function() {
+        const selectedSubjects = Array.from(document.querySelectorAll('input[name="subjects"]:checked')).map(cb => cb.value);
+        //const semester = document.getElementById('semester-select').value;
+        
+        // Check if attendance already marked for any selected subject
+        const alreadyMarkedSubjects = selectedSubjects.filter(subject => 
+          checkIfAlreadyMarkedToday(user.id, subject)
+        );
+
+        if (alreadyMarkedSubjects.length > 0) {
+          showToast({
+            title: 'Attendance Already Marked',
+            description: `You've already marked attendance for: ${alreadyMarkedSubjects.join(', ')}`,
+            variant: 'destructive'
+          });
+          return;
+        }
+      });
+
+      // Cancel button handler
+      document.getElementById('cancel-btn').onclick=()=>window.location.href='index.html';
+    }
+
+    function renderAlreadyMarked(subject){
+      card.innerHTML=`
+        <div class="card-header">
+          <h2 class="card-title">Attendance Already Marked</h2>
+          <p class="card-desc">You have already marked your attendance for ${subject} today.</p>
+        </div>
+        <div class="card-body">
+          <div style="background:var(--border);padding:1rem;border-radius:8px;text-align:center;">
+            Your attendance for ${subject} is already recorded.
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-primary" id="home-btn">Return to Home</button>
+        </div>`;
+      document.getElementById('home-btn').onclick=()=>window.location.href='/';
+    }
+
+    function renderMarkAttendance(subject, semester){
+      card.innerHTML=`
+        <div class="card-header">
+          <h2 class="card-title">Mark Attendance for ${subject}</h2>
+          <p class="card-desc">Semester ${semester} - Look at the camera to mark your attendance</p>
+        </div>
+        <div class="card-body">
+          <div class="camera">
+            <video id="cam-video" autoplay playsinline></video>
+            <canvas id="cam-canvas" style="display:none"></canvas>
+            <div class="spinner" id="cam-loading"></div>
+            <div class="counter" id="cam-counter" style="display:none">3</div>
+          </div>
+          <div id="processing-box" class="processing-box">
+            <div class="spinner"></div>
+            <span>Verifying your face...</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:.75rem;margin-top:1rem;flex-wrap:wrap;">
+            <button class="btn btn-outline" id="cancel-btn">Cancel</button>
+          </div>
+          <div class="card-desc" id="face-status" style="margin-top:.75rem;text-align:center;">Initializing camera...</div>
+        </div>
+      `;
+
+      /* ===== camera logic ===== */
+      const video=document.getElementById('cam-video');
+      const canvas=document.getElementById('cam-canvas');
+      const loading=document.getElementById('cam-loading');
+      const counter=document.getElementById('cam-counter');
+      const faceStatus=document.getElementById('face-status');
+      const processingBox=document.getElementById('processing-box');
+
+      let mediaStream=null;let cameraActive=false;let countdown=null;let detectInterval=null;let countdownTimer=null;
+
+      (async()=>{
+        try{
+          const ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
+          mediaStream=ms;video.srcObject=ms;cameraActive=true;loading.style.display='none';faceStatus.textContent='No face detected. Position your face in the frame.';startDetection();
+        }catch(err){console.error(err);showToast({title:'Camera Error',description:'Could not access your camera.',variant:'destructive'});loading.style.display='none';faceStatus.textContent='Camera access denied';}
+      })();
+
+      function startDetection(){detectInterval=setInterval(()=>{const detected=Math.random()>0.3;setFaceDetected(detected);if(detected && countdown===null){startCountdown();}else if(!detected && countdown!==null){resetCountdown();}},1000);}
+      function setFaceDetected(d){if(d){video.classList.add('face-detected');video.classList.remove('face-not-detected');faceStatus.textContent='Face detected. Hold still for automatic capture.';}else{video.classList.remove('face-detected');video.classList.add('face-not-detected');faceStatus.textContent='No face detected. Position your face in the frame.';}}
+      function startCountdown(){countdown=3;counter.textContent=countdown;counter.style.display='flex';video.classList.add('camera-pulse');countdownTimer=setInterval(()=>{countdown--;counter.textContent=countdown;if(countdown===0){clearInterval(countdownTimer);counter.style.display='none';video.classList.remove('camera-pulse');captureImage();countdown=null;}},1000);}
+      function resetCountdown(){clearInterval(countdownTimer);countdown=null;counter.style.display='none';video.classList.remove('camera-pulse');}
+      function captureImage(){if(!cameraActive)return;const ctx=canvas.getContext('2d');canvas.width=video.videoWidth;canvas.height=video.videoHeight;ctx.drawImage(video,0,0,canvas.width,canvas.height);const img=canvas.toDataURL('image/jpeg');verifyAndSave(img, subject);}      
+      function verifyAndSave(img, subject){processingBox.style.display='block';faceStatus.textContent='';setTimeout(()=>{const rec={id:crypto.randomUUID(),userId:user.id,userName:user.name,subject:subject,semester:semester,timestamp:new Date().toISOString(),status:'present',verificationMethod:'face',image:img};saveAttendanceRecord(rec);showToast({title:'Attendance Marked!',description:`Your attendance for ${subject} has been successfully recorded.`});stopCamera();setTimeout(()=>window.location.href='index.html',1200);},2000);}      
+      function stopCamera(){if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;}clearInterval(detectInterval);clearInterval(countdownTimer);}      
+
+      /* buttons */
+      document.getElementById('cancel-btn').onclick=()=>{stopCamera();window.location.href='index.html';};
+    }
+  </script>
+
+  <!-- ===== BACKGROUND PARTICLE ANIMATION ===== -->
+  <script>
+    const bg=document.getElementById('bg-canvas');const btx=bg.getContext('2d');function resizeBg()
+    {bg.width=innerWidth;bg.height=innerHeight;}class P{constructor(x,y){this.x=x;this.y=y;this.size=Math.random()*3+1;
+      this.vx=Math.random()*1-0.5;this.vy=Math.random()*1-0.5;this.c=`rgba(${~~(Math.random()*50)},
+      ${~~(Math.random()*100+50)},${~~(Math.random()*150+100)},0.7)`;}u(){this.x+=this.vx;this.y+=this.vy;if(this.size>0.2)
+      this.size-=0.01;if(this.x<0||this.x>bg.width)this.vx*=-1;if(this.y<0||this.y>bg.height)this.vy*=-1;}d()
+      {btx.fillStyle=this.c;btx.beginPath();btx.arc(this.x,this.y,this.size,0,Math.PI*2);btx.fill();}}const ps=[];
+      function initP(){const c=Math.floor(innerWidth*innerHeight/5000);for(let i=0;i<c;i++){ps.push(
+      new P(Math.random()*bg.width,Math.random()*bg.height));}}function connect(){const m=150;for(let i=0;i<ps.length;i++)
+      {for(let j=i;j<ps.length;j++){const dx=ps[i].x-ps[j].x,dy=ps[i].y-ps[j].y,dist=Math.hypot(dx,dy);if(dist<m)
+      {const o=1-dist/m;btx.strokeStyle=`rgba(100,150,200,${o})`;btx.lineWidth=0.5;btx.beginPath();btx.moveTo
+      (ps[i].x,ps[i].y);btx.lineTo(ps[j].x,ps[j].y);btx.stroke();}}}}function anim()
+      {const g=btx.createLinearGradient(0,0,bg.width,bg.height);g.addColorStop(0,'#0A1128');g.addColorStop(1,'#1F2833');
+      btx.fillStyle=g;btx.fillRect(0,0,bg.width,bg.height);ps.forEach(p=>{p.u();p.d();});connect();requestAnimationFrame
+      (anim);}addEventListener('resize',()=>{resizeBg();ps.length=0;initP();});resizeBg();initP();anim();
+  </script>
+</body>
+</html>
